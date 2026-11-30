@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <h1>2. Choose what to compare</h1>
+  <p>The sample sheet has {{ n_samples["scRNA-seq"] }} scRNA-seq samples and {{ n_samples["FACS"] }} FACS samples
+     (scRNA-seq data: {{ seq_source }}).</p>
+  {% if error %}<pre class="alert">{{ error }}</pre>{% endif %}
+  {% if has_results %}<p><a href="{{ url_for('results', run_id=run_id) }}">See the results of the last successful run</a></p>{% endif %}
+
+  <form action="{{ url_for('analyse', run_id=run_id) }}" method="post">
+    <h3>FACS panel: which antibodies were used?</h3>
+    {% for key, panel in panels.items() %}
+    <label class="inline"><input type="radio" name="panel" value="{{ key }}"
+           {% if key == current_panel %}checked{% endif %}> {{ panel.description }}
+      <span class="muted">({{ panel.populations | join(" · ") }})</span></label>
+    {% endfor %}
+    <p class="muted">The panel decides the gating and which Flex cell types each FACS population is compared with.
+       The start page lists the gates and labels of each panel.</p>
+
+    <h3>Which FACS population is each scRNA-seq cell type?</h3>
+    <p class="muted">The app does not cluster the scRNA-seq data: every cell already has a cell-type label from your
+       notebook. Here you see each label with its number of cells and the average RNA level of the four marker genes
+       (darker = higher; compare down a column). Each label is counted in the FACS population whose gate those cells
+       would fall into. The choice starts from the settings; change it where the marker genes disagree
+       (e.g. a "myeloid" cluster with high PTPRC but no neutrophil markers). <i>Other</i> leaves the label out.
+       Changed rows are highlighted. Your choices are kept for this run.</p>
+    {% if label_error %}<pre class="alert">{{ label_error }}</pre>{% endif %}
+    {% if labels %}
+    <div class="table-wrap">
+    <table class="data labels">
+      <tr><th>scRNA-seq label</th><th>Cells</th><th>Samples</th>
+        {% for marker, gene in genes %}<th><i>{{ gene }}</i><br><span class="muted">{{ marker }}</span></th>{% endfor %}
+        <th>Counted as FACS population</th></tr>
+      {% for row in labels %}
+      <tr>
+        <td>{{ row.label }}{% if not row.in_settings %} <span class="tag" title="This label is not in the seq_labels of the settings">new</span>{% endif %}</td>
+        <td>{{ "{:,}".format(row.n_cells) }}</td><td>{{ row.n_samples }}</td>
+        {% for value, shade in row.genes %}
+        <td class="gene" style="background: rgba(194, 71, 122, {{ '%.2f' | format(shade * 0.5) }})">{{ '%.2f' | format(value) }}</td>
+        {% endfor %}
+        <td>
+          {% for key, choice in row.choices.items() %}
+          <select name="label_{{ row.index }}" data-panel="{{ key }}" data-default="{{ choice.default }}"
+                  {% if key != current_panel %}disabled hidden{% endif %}>
+            {% for option in choice.options %}
+            <option value="{{ option }}" {% if option == choice.chosen %}selected{% endif %}>{{ option }}{% if option == choice.default %} (settings){% endif %}</option>
+            {% endfor %}
+          </select>
+          {% endfor %}
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+    </div>
+    <p class="muted">A FACS population that no label is assigned to cannot be measured by scRNA-seq: the analysis then
+       leaves it out of the method comparison (sections A and E) instead of comparing it as 0%.</p>
+    {% endif %}
+
+    <h3>Which column holds the groups? <span class="muted">(the "condition column")</span></h3>
+    <p class="muted">Every column of your sample sheet that can split the samples into groups is listed here
+       (ID, barcode and file columns are left out). Pick the one whose groups you want to compare.</p>
+    {% for option in options %}
+    <label class="choice{% if not option.usable %} unusable{% endif %}">
+      <input type="radio" name="condition_column" value="{{ option.column }}"
+             {% if loop.first and option.usable %}checked{% endif %} {% if not option.usable %}disabled{% endif %}>
+      <span><b>{{ option.column }}</b> · <span class="muted">{{ option.help }}</span><br>
+        {% for entry in option.methods %}
+        <span class="values">{{ entry.method }}: {% if entry["values"] %}{{ entry["values"] | map("first") | join(", ") }}{% else %}<i>no values</i>{% endif %}</span>{% if not loop.last %} · {% endif %}
+        {% endfor %}
+        {% if not option.usable %}<br><span class="muted">Can't be used: the {{ option.missing_for | join(" and ") }} samples have no value here, so there is nothing to compare.</span>{% endif %}
+      </span>
+    </label>
+    {% else %}
+    <p class="alert">The sample sheet has no column that splits the samples into groups. Add one (e.g. <code>condition</code>).</p>
+    {% endfor %}
+
+    <h3>Which groups to include?</h3>
+    <p class="muted">Untick a group to leave its samples out of the whole analysis. In section A every ticked
+       scRNA-seq group is compared with every ticked FACS group (e.g. scRNA-seq <i>recipient</i> vs FACS
+       <i>Healthy pool</i>); in section B the ticked groups of one method are compared with each other.
+       Ticking none in a box includes all groups of that method.</p>
+    {% for option in options if option.usable %}
+    {# One block per column; a disabled fieldset (and everything inside it) is not sent with the form #}
+    <fieldset class="conditions" data-column="{{ option.column }}" {% if not loop.first %}disabled hidden{% endif %}>
+      {% for entry in option.methods %}
+      <h4>{{ entry.method }} groups <span class="muted">(column <code>{{ option.column }}</code>)</span></h4>
+      {% for value, count, people in entry["values"] %}
+      <label class="inline"><input type="checkbox" name="{{ entry.field }}" value="{{ value }}" checked>
+             {{ value }}{% if value in value_help %} <span class="muted">= {{ value_help[value] }}</span>{% endif %}
+             <span class="muted">({{ count }} sample{{ "" if count == 1 else "s" }}{% if people < count %} from {{ people }} people{% endif %})</span></label>
+      {% endfor %}
+      {% endfor %}
+    </fieldset>
+    {% endfor %}
+
+    <button type="submit">Run analysis</button>
+  </form>
+</section>
+
+<script>
+  // Show only the conditions of the selected column. A disabled fieldset is not
+  // sent with the form, so values from other columns are never submitted.
+  document.querySelectorAll('input[name="condition_column"]').forEach(function (radio) {
+    radio.addEventListener('change', function () {
+      document.querySelectorAll('fieldset.conditions').forEach(function (set) {
+        var active = set.dataset.column === radio.value;
+        set.disabled = !active;
+        set.hidden = !active;
+      });
+    });
+  });
+
+  // Label table: show the population choices of the selected panel only (the
+  // other panels' menus are disabled, so they are not sent), and highlight rows
+  // whose choice differs from the settings.
+  function markChanged() {
+    document.querySelectorAll('table.labels tr').forEach(function (row) {
+      var select = row.querySelector('select:not([disabled])');
+      row.classList.toggle('changed', !!select && select.value !== select.dataset.default);
+    });
+  }
+  document.querySelectorAll('input[name="panel"]').forEach(function (radio) {
+    radio.addEventListener('change', function () {
+      document.querySelectorAll('table.labels select').forEach(function (select) {
+        var active = select.dataset.panel === radio.value;
+        select.disabled = !active;
+        select.hidden = !active;
+      });
+      markChanged();
+    });
+  });
+  document.querySelectorAll('table.labels select').forEach(function (select) {
+    select.addEventListener('change', markChanged);
+  });
+  markChanged();
+</script>
+{% endblock %}
