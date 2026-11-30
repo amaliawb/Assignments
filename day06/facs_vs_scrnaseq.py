@@ -216,8 +216,11 @@ INPUT FILES
 # IMPORTS - the libraries this program uses
 # -----------------------------------------------------------------------------
 import argparse            # reads options typed on the command line (--demo, --seq-conditions, ...)
+import base64              # puts the composition plot inside summary.html as text
 import contextlib          # lets a block of code use only some populations (sections A and E)
+import datetime            # the date written on summary.html
 import functools           # remembers (caches) results that are needed again
+import html                # escapes text written into summary.html
 import itertools           # all possible orderings, for the exact Spearman p-value
 import math                # math.comb: number of ways to choose k of n (smallest possible p-value)
 import re                  # splits labels like "10: myeloid" to sort them by cluster number
@@ -532,6 +535,9 @@ MAX_CELLS_PER_VIOLIN = 5000   # violin plots (F6) are drawn from at most this ma
 # ---- Plot colors --------------------------------------------------------------
 # One color per population (same order as POPULATIONS), plus one per method.
 POPULATION_COLORS = ["#2a78d6", "#7fb0ea", "#1baf7a", "#eb6834", "#8a63d2"]
+# Your own colors, e.g. {"Neutrophils": "#e41a1c"} to match your FlowJo or lab colors.
+# Populations not listed here keep the default color above. The website sets these per run.
+CUSTOM_COLORS = {}
 METHOD_COLORS = {"FACS": "#52514e", "scRNA-seq": "#b5b3ad"}
 ATLAS_COLOR = "#c2477a"       # the reference atlas in the section E plots
 PLOT_DPI = 200                # image resolution (dots per inch) of the saved plots
@@ -1707,10 +1713,50 @@ plt.rcParams.update({
 })
 
 
-def population_color(pop):
+def default_population_color(pop, panel=None):
     # Each population always gets the same color in every plot (also when sections A
     # and E leave out a population that scRNA-seq cannot see: the panel order is used)
-    return POPULATION_COLORS[list(PANELS[ACTIVE_PANEL]["populations"]).index(pop) % len(POPULATION_COLORS)]
+    order = list(PANELS[panel or ACTIVE_PANEL]["populations"])
+    return POPULATION_COLORS[order.index(pop) % len(POPULATION_COLORS)]
+
+
+def population_color(pop):
+    """The color of a population in every plot: your own (CUSTOM_COLORS) if set, else the default."""
+    return CUSTOM_COLORS.get(pop) or default_population_color(pop)
+
+
+def is_hex_color(value):
+    """True for a color written as #rrggbb (what the color picker of the website sends)."""
+    return isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", value.strip()) is not None
+
+
+def check_colors(colors, populations):
+    """
+    Check the colors chosen for this run: {population: "#rrggbb"}. Returns them in
+    lower case; stops with a clear message for an unknown population or a wrong color.
+    """
+    checked = {}
+    for pop, color in (colors or {}).items():
+        if pop not in populations:
+            raise SystemExit(f"Color given for '{pop}', which is not a population of this panel "
+                             f"({', '.join(populations)}).")
+        if not is_hex_color(color):
+            raise SystemExit(f"The color '{color}' for {pop} is not a color like #1f77b4.")
+        checked[pop] = color.strip().lower()
+    return checked
+
+
+def text_color_on(background):
+    """White or dark text, whichever is easier to read on this background color (#rrggbb)."""
+    r, g, b = (int(background[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    brightness = 0.299 * r + 0.587 * g + 0.114 * b     # how light the color looks to the eye
+    return "#2e2228" if brightness > 0.6 else "white"
+
+
+def population_color_table():
+    """The color every population of the panel got in this run, and whether it was your own."""
+    return pd.DataFrame([{"population": pop, "color": population_color(pop), "custom": pop in CUSTOM_COLORS}
+                         for pop in PANELS[ACTIVE_PANEL]["populations"]])
 
 
 def save(fig, name):
@@ -1854,7 +1900,7 @@ def plot_composition_overview(overview):
         for x, (value, start) in enumerate(zip(part, bottom)):
             if value >= 0.04:
                 ax.text(x, start + value / 2, f"{100 * value:.0f}%", ha="center", va="center",
-                        fontsize=8, color="white", fontweight="bold")
+                        fontsize=8, color=text_color_on(population_color(pop)), fontweight="bold")
         bottom += part
     names = []
     for label in labels:
@@ -2985,8 +3031,154 @@ def make_demo_data(folder):
 # run_analysis() does the actual work and is shared by the terminal (main) and
 # the web app (app.py). main() only handles the command-line options.
 
+SUMMARY_FILE = "summary.html"
+
+
+def format_percent(value):
+    return "–" if pd.isna(value) else f"{100 * value:.1f}%"
+
+
+def format_p(value):
+    if pd.isna(value):
+        return "–"
+    return "< 0.0001" if value < 0.0001 else f"{value:.4f}"
+
+
+def summary_html(result, plot_png=None, date=None):
+    """
+    The main results of one run on ONE page (summary.html) that opens in any browser
+    and can be printed or sent on its own: what was compared, how many samples and
+    cells, the composition of every group, the method comparison, the "Read this
+    first" notes and the colors used. plot_png = the composition plot (A4) as PNG
+    bytes; it is put inside the page, so no other file is needed.
+    result = the dictionary returned by run_analysis.
+    """
+    def esc(value):
+        return html.escape(str(value))
+
+    date = date or datetime.date.today().isoformat()
+    conditions = result["conditions"]
+
+    def table(header, rows):
+        head = "".join(f"<th>{esc(h)}</th>" for h in header)
+        body = "".join("<tr>" + "".join(f"<td>{esc(c)}</td>" for c in row) + "</tr>" for row in rows)
+        return f"<table><tr>{head}</tr>{body}</table>"
+
+    # Composition: one row per population, one column per group (mean %)
+    overview = result["overview"]
+    groups = list(dict.fromkeys(overview["label"]))
+    n_of = overview.drop_duplicates("label").set_index("label")["n"]
+    mean_of = overview.set_index(["population", "label"])["mean"]
+    composition = table(["Population"] + [f"{g} (n={n_of[g]})" for g in groups],
+                        [[pop] + [format_percent(mean_of.get((pop, g))) for g in groups]
+                         for pop in dict.fromkeys(overview["population"])])
+
+    # Method comparison: medians, the test and its p / q values
+    rows = []
+    for _, row in result["comparison"].iterrows():
+        tested = pd.notna(row.get("p_value"))
+        rows.append([row["population"], row["comparison"], format_percent(row.get("median_seq")),
+                     format_percent(row.get("median_facs")), row.get("test", ""), format_p(row.get("p_value")),
+                     format_p(row.get("q_value_fdr")),
+                     ("yes" if row.get("significant") else "no") if tested else "–"])
+    comparison = table(["Population", "Comparison", "scRNA-seq median", "FACS median", "Test", "p", "q (FDR)",
+                        "Significant"], rows)
+
+    colors = "".join(f'<span class="swatch"><span style="background:{esc(row.color)}"></span>'
+                     f'{esc(row.population)}{" (your color)" if row.custom else ""}</span>'
+                     for row in result["colors"].itertuples())
+    notes = ("<ul>" + "".join(f"<li>{esc(n)}</li>" for n in result["notes"]) + "</ul>"
+             if result["notes"] else "<p>No warnings.</p>")
+    missing = result["seq_missing_populations"]
+    missing_text = (f"<p>Not compared between the methods (no scRNA-seq cells): {esc(', '.join(missing))}.</p>"
+                    if missing else "")
+    n_changed = int(result["labels"]["changed"].sum()) if "changed" in result["labels"] else 0
+    plot = (f'<img alt="Composition of every group" src="data:image/png;base64,'
+            f'{base64.b64encode(plot_png).decode()}">' if plot_png else "")
+    group_text = "; ".join(f"{method}: {', '.join(map(str, conditions[method]))}" for method in METHODS)
+
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FACS vs scRNA-seq summary</title>
+<style>
+  body {{ font-family: system-ui, sans-serif; color: #1d1d1b; background: #fff; max-width: 900px;
+         margin: 24px auto; padding: 0 16px; line-height: 1.45; }}
+  h1 {{ font-size: 1.5em; margin-bottom: 0; }}
+  h2 {{ font-size: 1.15em; margin-top: 1.6em; }}
+  .muted {{ color: #6b6a65; }}
+  table {{ border-collapse: collapse; width: 100%; font-size: 0.9em; }}
+  th, td {{ border-bottom: 1px solid #e6e5e0; padding: 4px 6px; text-align: left; }}
+  th {{ background: #f4f3ef; }}
+  .facts {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }}
+  .facts div {{ background: #f4f3ef; border-radius: 6px; padding: 8px; }}
+  .facts b {{ display: block; font-size: 1.3em; }}
+  .warning {{ background: #fff6e5; border-left: 4px solid #e0a030; padding: 4px 12px; }}
+  .swatch {{ display: inline-flex; align-items: center; gap: 6px; margin-right: 14px; }}
+  .swatch span {{ width: 14px; height: 14px; border-radius: 3px; display: inline-block; }}
+  img {{ max-width: 100%; }}
+  @media print {{ body {{ margin: 0; }} }}
+</style></head><body>
+<h1>FACS vs scRNA-seq: summary</h1>
+<p class="muted">{esc(date)} · FACS panel: {esc(PANELS[result["panel"]]["description"])}</p>
+
+<div class="facts">
+  <div><b>{result["n_facs_samples"]}</b>FACS samples</div>
+  <div><b>{result["n_seq_samples"]}</b>scRNA-seq samples ({result["n_seq_people"]} people)</div>
+  <div><b>{result["n_cells"]:,}</b>scRNA-seq cells</div>
+  <div><b>{n_changed}</b>labels moved to another population</div>
+</div>
+<p>Groups compared (column <b>{esc(result["condition_column"])}</b>): {esc(group_text)}.</p>
+{missing_text}
+
+<h2>Read this first</h2>
+<div class="warning">{notes}</div>
+
+<h2>Composition of every group</h2>
+<p class="muted">Mean proportion of each population. Populations scRNA-seq cannot see are left out, so both
+   methods are divided by the same populations.</p>
+{plot}
+{composition}
+
+<h2>scRNA-seq vs FACS, per population</h2>
+<p class="muted">Medians per person. q = p corrected for all tests in the table (FDR);
+   significant = q below {ALPHA}.</p>
+{comparison}
+
+<h2>Colors</h2>
+<p>{colors}</p>
+<p class="muted">Made with the FACS vs scRNA-seq app. All tables and plots are in the results zip.</p>
+</body></html>
+"""
+
+
 def run_analysis(data_dir, output_dir, condition_column=None, seq_conditions=None, facs_conditions=None,
-                 panel=None, label_map=None):
+                 panel=None, label_map=None, colors=None):
+    """
+    Run the whole analysis (run_steps, below) with the colors chosen for this run,
+    then write population_colors.csv and the one-page summary.html.
+    colors = optional {population: "#rrggbb"}; other populations keep their color.
+    The colors only apply to this run: CUSTOM_COLORS is put back afterwards.
+    """
+    global CUSTOM_COLORS
+    use_panel(panel or FACS_PANEL)
+    chosen_colors = check_colors(colors, list(PANELS[ACTIVE_PANEL]["populations"]))
+    settings_colors = CUSTOM_COLORS
+    CUSTOM_COLORS = {**settings_colors, **chosen_colors}
+    try:
+        result = run_steps(data_dir, output_dir, condition_column, seq_conditions, facs_conditions,
+                           panel, label_map)
+        result["colors"] = population_color_table()
+        result["colors"].to_csv(OUTPUT_DIR / "population_colors.csv", index=False)
+        plot = OUTPUT_DIR / "A4_composition_overview.png"
+        (OUTPUT_DIR / SUMMARY_FILE).write_text(
+            summary_html(result, plot.read_bytes() if plot.exists() else None), encoding="utf-8")
+        return result
+    finally:
+        CUSTOM_COLORS = settings_colors
+
+
+def run_steps(data_dir, output_dir, condition_column=None, seq_conditions=None, facs_conditions=None,
+              panel=None, label_map=None):
     """
     Run steps 1-5 on the input files in data_dir, plus section E (if an atlas
     file is there) and section F (if imaging features are set), and write every
@@ -3170,7 +3362,15 @@ def main():
                         help="CSV with columns 'label' and 'population': puts these scRNA-seq labels in these "
                              "populations instead of the seq_labels of SETTINGS ('Other' = leave out). "
                              "A_label_assignment.csv of an earlier run can be edited and used here.")
+    parser.add_argument("--colors", type=Path,
+                        help="CSV with columns 'population' and 'color' (#rrggbb): your own plot colors. "
+                             "population_colors.csv of an earlier run can be edited and used here.")
     args = parser.parse_args()
+    colors = None
+    if args.colors:
+        table = pd.read_csv(args.colors, dtype=str)
+        colors = dict(zip(get_column(table, "population", args.colors.name),
+                          get_column(table, "color", args.colors.name)))
     label_map = None
     if args.label_map:
         table = pd.read_csv(args.label_map, dtype=str)
@@ -3186,7 +3386,7 @@ def main():
 
     # Run the whole analysis (steps 1-5, plus E and F)
     results = run_analysis(data_dir, output_dir, args.condition_column, args.seq_conditions, args.facs_conditions,
-                           args.panel, label_map)
+                           args.panel, label_map, colors)
     comparison, by_condition = results["comparison"], results["by_condition"]
 
     # --- Step 6: short summary in the terminal ---
@@ -3207,7 +3407,8 @@ def main():
         print("\nProportions compared with the reference atlas (median of samples vs atlas):")
         print(atlas_tests[["population", "method", "group", "median_samples", "atlas_proportion",
                            "q_value_fdr", "significant"]].round(3).to_string(index=False))
-    print("\nDone.")
+    print(f"\nOne-page summary: {Path(output_dir) / SUMMARY_FILE}")
+    print("Done.")
 
 
 # Run main() only when this file is started directly (not when app.py imports it)

@@ -223,6 +223,40 @@ def label_rows(summary, label_maps):
     return genes, rows
 
 
+def default_color(pop, panel):
+    """The color a population gets when you don't choose one (SETTINGS, else the default palette)."""
+    return analysis.CUSTOM_COLORS.get(pop) or analysis.default_population_color(pop, panel)
+
+
+def color_rows(color_maps):
+    """
+    The color pickers of the setup page: per panel, every population with its default
+    color and the chosen one (the choice of the last run of this folder, else the default).
+    """
+    return {panel: [{"name": pop, "default": default_color(pop, panel),
+                     "chosen": color_maps.get(panel, {}).get(pop, default_color(pop, panel))}
+                    for pop in info["populations"]]
+            for panel, info in analysis.PANELS.items()}
+
+
+def chosen_colors(panel):
+    """
+    The colors sent by the setup page for the populations of this panel (form fields
+    color_0, color_1, ... in panel order). Only colors that differ from the default are
+    kept. Returns (colors, error).
+    """
+    colors = {}
+    for i, pop in enumerate(analysis.PANELS[panel]["populations"]):
+        value = request.form.get(f"color_{i}", "").strip().lower()
+        if not value:
+            continue
+        if not analysis.is_hex_color(value):
+            return None, f"'{value}' is not a color (for {pop}). Please pick it with the color button."
+        if value != default_color(pop, panel).lower():
+            colors[pop] = value
+    return colors, None
+
+
 def table_html(table, columns=None):
     """Turn a results table into an HTML table (numbers rounded to 3 significant digits)."""
     if table is None or table.empty:
@@ -385,6 +419,7 @@ def setup(run_id, error=None):
                            panels=analysis.PANELS, current_panel=last_panel(folder),
                            seq_source=seq_source(folder), value_help=analysis.CONDITION_VALUE_HELP,
                            genes=genes, labels=labels, label_error=label_error,
+                           colors=color_rows(previous_run(folder).get("colors", {})),
                            has_results=(folder / "results").is_dir())
 
 
@@ -438,6 +473,9 @@ def analyse(run_id):
     label_map, error = chosen_label_map(folder, panel)
     if error:
         return setup(run_id, error=error), 400
+    colors, error = chosen_colors(panel)
+    if error:
+        return setup(run_id, error=error), 400
 
     # Run into a new folder first. Only when the run works does it replace the old
     # results; if it fails, the previous results (and run.json) stay as they were.
@@ -445,7 +483,7 @@ def analyse(run_id):
     new_results_dir = folder / "results_new"
     shutil.rmtree(new_results_dir, ignore_errors=True)   # left over from a crashed run
     result, log, error = call_analysis(analysis.run_analysis, folder / "data", new_results_dir,
-                                       column, chosen["scRNA-seq"], chosen["FACS"], panel, label_map)
+                                       column, chosen["scRNA-seq"], chosen["FACS"], panel, label_map, colors)
     if error:
         shutil.rmtree(new_results_dir, ignore_errors=True)
         if results_dir.is_dir():
@@ -456,8 +494,10 @@ def analyse(run_id):
 
     # Remember the label choices per panel, so the setup page shows them again next time
     label_maps = {**previous_run(folder).get("label_maps", {}), panel: label_map}
+    color_maps = {**previous_run(folder).get("colors", {}), panel: colors}
     (folder / "run.json").write_text(json.dumps({
         "label_maps": label_maps,
+        "colors": color_maps,                        # {panel: {population: "#rrggbb"}}, only your own colors
         "n_labels_changed": int(result["labels"]["changed"].sum()),
         "seq_missing_populations": result["seq_missing_populations"],
         "notes": result["notes"],
@@ -536,7 +576,9 @@ def results(run_id):
     return render_template("results.html", run_id=run_id, info=info, sections=sections,
                            n_significant=n_significant, n_method_significant=n_method_significant,
                            alpha=analysis.ALPHA, min_samples=analysis.MIN_SAMPLES_PER_GROUP,
-                           general_help=explanations.GENERAL_HELP)
+                           general_help=explanations.GENERAL_HELP,
+                           has_summary=(results_dir / analysis.SUMMARY_FILE).exists(),
+                           has_colors=(results_dir / "population_colors.csv").exists())
 
 
 @app.get("/run/<run_id>/file/<path:name>")

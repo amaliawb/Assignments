@@ -17,6 +17,8 @@
   </div>
   {% endif %}
   <p class="actions">
+    {% if has_summary %}<a class="button" href="{{ url_for('result_file', run_id=run_id, name='summary.html') }}" target="_blank">One-page summary</a>{% endif %}
+    {% if has_colors %}<a class="button secondary" href="{{ url_for('result_file', run_id=run_id, name='population_colors.csv') }}">Colors used (population_colors.csv)</a>{% endif %}
     <a class="button" href="{{ url_for('download_all', run_id=run_id) }}">Download all results (.zip)</a>
     <a class="button secondary" href="{{ url_for('setup', run_id=run_id) }}">Change conditions</a>
     <a class="button secondary" href="{{ url_for('index') }}">New analysis</a>

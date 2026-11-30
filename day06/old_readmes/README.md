@@ -66,6 +66,9 @@ What the address **http://127.0.0.1:5050** means:
 
 ## What's in this folder
 
+In day06 the app files are in the `day06` folder, and the explanation files (this README,
+`WHAT_THE_APP_DOES.md`, `HOW_THE_CODE_WORKS.md`, `TESTS_README.md`) are in `day06/old_readmes/`.
+
 | File | What it is |
 |---|---|
 | `facs_vs_scrnaseq.py` | The analysis program copied from day03, with one small refactor (see below). It still works from the terminal exactly as before. |
@@ -75,10 +78,12 @@ What the address **http://127.0.0.1:5050** means:
 | `explanations.py` | The help texts on the results page: the question each section answers, what each table column means, and how to read each plot. Edit the texts here without touching the code. |
 | `templates/` | The HTML pages: `base.html` (shared layout), `index.html` (upload), `h5ad.html` (choose the columns of an `.h5ad` file), `setup.html` (panel, label table, conditions), `results.html` (tables and plots). |
 | `static/style.css` | The page styling, with light and dark mode. |
-| `test_app.py` | 33 automatic tests covering both the terminal program and the web app. |
-| `test_business_logic.py` | 97 unit tests of the calculations (proportions, statistics, atlas, imaging, `.h5ad` reading, label assignment), each on a tiny hand-made table with a known answer. |
+| `test_app.py` | 36 automatic tests covering both the terminal program and the web app. |
+| `test_business_logic.py` | 103 unit tests of the calculations (proportions, statistics, atlas, imaging, `.h5ad` reading, label assignment, colors, the one-page summary), each on a tiny hand-made table with a known answer. |
 | `TESTS_README.md` | How the unit tests in `test_business_logic.py` were written and what each one checks. |
 | `.gitignore` | Keeps uploaded data and generated results out of git. |
+| `requirements.txt` | The third-party libraries the app and tests need. |
+| `start_app.bat` | Double-click on Windows to start the app (finds Python, offers to install missing packages). |
 
 ---
 
@@ -405,7 +410,7 @@ Columns with common names (`sample_id`, `leiden_atlas`, `patient_id`, `role`, `l
 
 ## How to use it
 
-Requirements: Python with `pandas`, `numpy`, `scipy`, `matplotlib`, `openpyxl` and `flask`, plus `anndata` for the default Flex data (`requirements.txt` lists them). Anaconda has all of them. On my Mac I use `/opt/anaconda3/bin/python`, because the system `python3` doesn't have pandas.
+Requirements: Python with `pandas`, `numpy`, `scipy`, `matplotlib`, `openpyxl` and `flask`, plus `anndata` and `h5py` for `.h5ad` files and `pytest` for the tests (`requirements.txt` lists them all). Anaconda has all of them. On my Mac I use `/opt/anaconda3/bin/python`, because the system `python3` doesn't have pandas.
 
 **Web interface:** see [Open the website (quick start)](#open-the-website-quick-start) at the top. In short:
 ```bash

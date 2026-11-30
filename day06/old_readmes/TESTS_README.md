@@ -10,7 +10,7 @@ python -m pytest test_business_logic.py -v      # only the business-logic tests 
 python -m pytest -v                             # all tests: these + test_app.py (~1.5 minutes)
 ```
 
-All **97 tests pass**, along with the 33 tests in `test_app.py` (130 in total).
+All **103 tests pass**, along with the 36 tests in `test_app.py` (139 in total). Section 7 (colors and the one-page summary, added in day06) is explained in the day06 README.
 
 ---
 

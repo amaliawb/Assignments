@@ -95,14 +95,19 @@ Use the marker genes to check each choice. A cluster high in PTPRC is immune; hi
 
 This is the column of the sample sheet that says which group each sample belongs to. Every usable column is shown with its values for each method, for example `condition`: scRNA-seq *healthy_control, donor, recipient*; FACS *Healthy pool, Disease*. A column with values for only one method is greyed out, because there would be nothing to compare.
 
+**Colors of the populations (day06).** A color picker for each population of the chosen panel. Every plot and the one-page summary use these colors; **Default colors** puts them back.
+
 **d) Which groups to include?** Tick the scRNA-seq groups and the FACS groups to analyse. Unticked groups are left out completely. Every ticked scRNA-seq group is compared with every ticked FACS group (section A), and the groups within each method are compared with each other (section B).
 
 ### Page 3: Results
 
 - **Read this first** at the top: warnings about what these results can and cannot show (see below).
 - Then sections A–F. Each has the question it answers, notes on how to interpret it, the main table with an explanation of every column, and the plots, each with "how to read it" and "what it tells you".
+- **One-page summary (day06)** opens `summary.html`: the main numbers, the "Read this first" notes and the composition plot on one page, to print or send as a single file.
 - **Download all results (.zip)** gives every table (as `.csv`, opens in Excel) and every plot (`.png`).
 - **Change conditions** goes back to page 2, for example to try the other panel or change a label.
+  The new run replaces the old results only if it works. If it stops with an error, page 2 shows the
+  error, your previous results are kept, and a link takes you back to them.
 
 ---
 

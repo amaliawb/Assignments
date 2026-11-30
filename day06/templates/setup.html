@@ -74,6 +74,19 @@
     <p class="alert">The sample sheet has no column that splits the samples into groups. Add one (e.g. <code>condition</code>).</p>
     {% endfor %}
 
+    <h3>Colors of the populations in the plots</h3>
+    <p class="muted">Click a color to change it, e.g. to match your FlowJo or lab colors. Every plot and the
+       one-page summary use these colors. Your choice is kept for this run.</p>
+    {% for key, populations in colors.items() %}
+    <fieldset class="colors" data-panel="{{ key }}" {% if key != current_panel %}disabled hidden{% endif %}>
+      {% for pop in populations %}
+      <label class="inline color-choice"><input type="color" name="color_{{ loop.index0 }}" value="{{ pop.chosen }}"
+             data-default="{{ pop.default }}"> {{ pop.name }}</label>
+      {% endfor %}
+      <button type="button" class="secondary reset-colors">Default colors</button>
+    </fieldset>
+    {% endfor %}
+
     <h3>Which groups to include?</h3>
     <p class="muted">Untick a group to leave its samples out of the whole analysis. In section A every ticked
        scRNA-seq group is compared with every ticked FACS group (e.g. scRNA-seq <i>recipient</i> vs FACS
@@ -121,10 +134,10 @@
   }
   document.querySelectorAll('input[name="panel"]').forEach(function (radio) {
     radio.addEventListener('change', function () {
-      document.querySelectorAll('table.labels select').forEach(function (select) {
-        var active = select.dataset.panel === radio.value;
-        select.disabled = !active;
-        select.hidden = !active;
+      document.querySelectorAll('table.labels select, fieldset.colors').forEach(function (element) {
+        var active = element.dataset.panel === radio.value;
+        element.disabled = !active;
+        element.hidden = !active;
       });
       markChanged();
     });
@@ -133,5 +146,14 @@
     select.addEventListener('change', markChanged);
   });
   markChanged();
+
+  // "Default colors" puts the color pickers of that panel back to the default colors
+  document.querySelectorAll('button.reset-colors').forEach(function (button) {
+    button.addEventListener('click', function () {
+      button.closest('fieldset').querySelectorAll('input[type="color"]').forEach(function (input) {
+        input.value = input.dataset.default;
+      });
+    });
+  });
 </script>
 {% endblock %}

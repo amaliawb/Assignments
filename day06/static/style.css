@@ -175,3 +175,8 @@ label select, label input[type="text"] {
   display: block; margin-top: 6px; width: 100%; max-width: 520px; padding: 6px 8px; font: inherit; font-weight: 400;
   border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text);
 }
+
+/* Color pickers of the populations (setup page) */
+label.color-choice input[type="color"] { width: 34px; height: 26px; padding: 0; border: 1px solid var(--border, #ccc);
+  border-radius: 4px; background: none; cursor: pointer; }
+fieldset.colors button.reset-colors { margin-left: 4px; }

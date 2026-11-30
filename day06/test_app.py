@@ -8,6 +8,7 @@ Every test works in a temporary folder, so nothing in day06 is changed.
 """
 
 import io
+import json
 import subprocess
 import sys
 import zipfile
@@ -23,6 +24,7 @@ HERE = Path(__file__).resolve().parent
 EXPECTED_FILES = [
     "A1_proportions_stacked.png", "A2_proportions_by_method.png", "A3_method_difference.png",
     "A4_composition_overview.png", "A_composition_overview.csv", "A_label_assignment.csv", "notes.txt",
+    "summary.html", "population_colors.csv",
     "A_method_comparison_stats.csv", "A_proportions.csv", "A_proportions_per_sample.csv",
     "B1_proportions_by_condition.png", "B_condition_tests_proportions.csv",
     "C1_protein_vs_rna.png", "C_protein_per_sample.csv", "C_rna_per_sample.csv",
@@ -609,3 +611,58 @@ def test_unknown_or_unsafe_run_ids_give_404(client):
     assert client.get("/run/123/results").status_code == 404
     assert client.get("/run/" + "0" * 32 + "/results").status_code == 404
     assert client.get("/run/../../etc/results").status_code == 404
+
+
+# ---- day06: your own colors and the one-page summary ----------------------------
+
+def test_run_analysis_uses_your_colors_only_for_that_run(demo_data, tmp_path):
+    pop = list(analysis.POPULATIONS)[0]
+    out = tmp_path / "results"
+    analysis.run_analysis(demo_data, out, "condition", SEQ_CONDITIONS, FACS_CONDITIONS, colors={pop: "#FFEE00"})
+    colors = pd.read_csv(out / "population_colors.csv").set_index("population")
+    assert colors.loc[pop, "color"] == "#ffee00" and colors.loc[pop, "custom"]
+    assert not colors.drop(index=pop)["custom"].any()
+    summary = (out / "summary.html").read_text(encoding="utf-8")
+    assert "#ffee00" in summary and "data:image/png;base64," in summary and "Read this first" in summary
+    # afterwards the colors are back to the settings
+    assert analysis.CUSTOM_COLORS == {} and analysis.population_color(pop) == analysis.POPULATION_COLORS[0]
+    with pytest.raises(SystemExit, match="is not a color"):
+        analysis.run_analysis(demo_data, tmp_path / "bad", "condition", SEQ_CONDITIONS, FACS_CONDITIONS,
+                              colors={pop: "yellow"})
+
+
+def test_website_colors_are_used_remembered_and_checked(client):
+    run_id = run_id_of(client.post("/upload", data={"demo": "1"}))
+    folder = web.RUNS_DIR / run_id
+    populations = list(analysis.PANELS[analysis.FACS_PANEL]["populations"])
+    page = client.get(f"/run/{run_id}").get_data(as_text=True)
+    assert 'type="color" name="color_0"' in page and "Default colors" in page
+
+    # Pick a color for the first population; the second keeps its default
+    default_second = analysis.default_population_color(populations[1], analysis.FACS_PANEL)
+    response = client.post(f"/run/{run_id}/analyse", data={"condition_column": "condition",
+                                                            "color_0": "#ffee00", "color_1": default_second})
+    assert response.status_code == 302
+    colors = pd.read_csv(folder / "results" / "population_colors.csv").set_index("population")
+    assert colors.loc[populations[0], "color"] == "#ffee00" and colors.loc[populations[0], "custom"]
+    assert not colors.loc[populations[1], "custom"]
+    # only your own colors are saved, per panel
+    assert json.loads((folder / "run.json").read_text())["colors"] == {analysis.FACS_PANEL: {populations[0]: "#ffee00"}}
+    # the setup page shows the choice again
+    compact = " ".join(client.get(f"/run/{run_id}").get_data(as_text=True).split())
+    assert 'name="color_0" value="#ffee00"' in compact
+    # a wrong color is refused
+    response = client.post(f"/run/{run_id}/analyse", data={"condition_column": "condition", "color_0": "yellow"})
+    assert response.status_code == 400 and "is not a color" in response.get_data(as_text=True)
+
+
+def test_results_page_links_to_the_one_page_summary(client):
+    run_id = run_id_of(client.post("/upload", data={"demo": "1"}))
+    client.post(f"/run/{run_id}/analyse", data={"condition_column": "condition"})
+    page = client.get(f"/run/{run_id}/results").get_data(as_text=True)
+    assert f'href="/run/{run_id}/file/summary.html"' in page and "One-page summary" in page
+    summary = client.get(f"/run/{run_id}/file/summary.html")
+    assert summary.status_code == 200 and "FACS vs scRNA-seq: summary" in summary.get_data(as_text=True)
+    # the summary is also in the zip
+    with zipfile.ZipFile(io.BytesIO(client.get(f"/run/{run_id}/download").data)) as archive:
+        assert any(name.endswith("summary.html") for name in archive.namelist())

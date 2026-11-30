@@ -1171,3 +1171,80 @@ def test_add_h5ad_adds_the_samples_to_a_facs_only_sheet(fake_flex, tmp_path):
     seq = analysis.samples_of(metadata, "scRNA-seq").set_index(S)
     assert list(seq.index) == ["A", "B1", "B2"] and seq.loc["B2", "timepoint"] == "T07"
     assert seq.loc["B1", analysis.DONOR_COLUMN] == "P2"
+
+
+# =============================================================================
+# 7. YOUR OWN COLORS AND THE ONE-PAGE SUMMARY (day06)
+# =============================================================================
+
+def test_is_hex_color():
+    assert analysis.is_hex_color("#1f77b4") and analysis.is_hex_color("#FFEE00")
+    for wrong in ["red", "#fff", "1f77b4", "#1f77b4ff", "#gggggg", "", None, 123]:
+        assert not analysis.is_hex_color(wrong)
+
+
+def test_check_colors_lower_case_and_clear_errors():
+    assert analysis.check_colors({POPS[0]: " #FFEE00 "}, POPS) == {POPS[0]: "#ffee00"}
+    assert analysis.check_colors(None, POPS) == {}
+    with pytest.raises(SystemExit, match="not a population of this panel"):
+        analysis.check_colors({"Hepatocytes": "#ffee00"}, POPS)
+    with pytest.raises(SystemExit, match="is not a color"):
+        analysis.check_colors({POPS[0]: "yellow"}, POPS)
+
+
+def test_own_color_replaces_only_that_population(monkeypatch):
+    monkeypatch.setattr(analysis, "CUSTOM_COLORS", {POPS[0]: "#ffee00"})
+    assert analysis.population_color(POPS[0]) == "#ffee00"
+    assert analysis.population_color(POPS[1]) == analysis.POPULATION_COLORS[1]     # unchanged
+    table = analysis.population_color_table().set_index("population")
+    assert table.loc[POPS[0], "custom"] and not table.loc[POPS[1], "custom"]
+
+
+def test_text_on_a_light_color_is_dark_and_on_a_dark_color_white():
+    assert analysis.text_color_on("#ffee00") != "white"     # yellow: dark text
+    assert analysis.text_color_on("#ffffff") != "white"
+    assert analysis.text_color_on("#2a78d6") == "white"     # the default blue
+    assert analysis.text_color_on("#000000") == "white"
+
+
+def small_result():
+    """A tiny hand-made result of run_analysis: 2 populations, one FACS pool, one scRNA-seq group."""
+    overview = pd.DataFrame({
+        "label": ["Pool (FACS)", "Pool (FACS)", "Patients (scRNA-seq)", "Patients (scRNA-seq)"],
+        "n": [1, 1, 4, 4], "population": [POPS[0], POPS[1], POPS[0], POPS[1]],
+        "mean": [0.25, 0.75, 0.40, 0.60]})
+    comparison = pd.DataFrame({
+        "population": [POPS[0], POPS[1]], "comparison": ["Patients (scRNA-seq) vs Pool (FACS)"] * 2,
+        "median_seq": [0.4, 0.6], "median_facs": [0.25, 0.75], "test": ["Wilcoxon", "Wilcoxon"],
+        "p_value": [0.125, 0.125], "q_value_fdr": [0.125, 0.125], "significant": [False, False]})
+    colors = pd.DataFrame({"population": [POPS[0], POPS[1]], "color": ["#ffee00", "#7fb0ea"],
+                           "custom": [True, False]})
+    return {"panel": analysis.FACS_PANEL, "conditions": {"scRNA-seq": ["Patients"], "FACS": ["Pool"]},
+            "condition_column": "condition", "n_facs_samples": 1, "n_seq_samples": 5, "n_seq_people": 4,
+            "n_cells": 12345, "overview": overview, "comparison": comparison,
+            "labels": pd.DataFrame({"label": ["a", "b"], "changed": [True, False]}),
+            "seq_missing_populations": [POPS[2]], "notes": ["4 people against one pool <can't> be significant."],
+            "colors": colors}
+
+
+def test_summary_has_the_numbers_of_the_run():
+    page = analysis.summary_html(small_result(), plot_png=b"PNG", date="2026-12-01")
+    assert "2026-12-01" in page and analysis.PANELS[analysis.FACS_PANEL]["description"] in page
+    assert "12,345" in page                                   # cells, with a thousands comma
+    assert "25.0%" in page and "75.0%" in page and "40.0%" in page   # composition (mean %)
+    assert "0.1250" in page                                   # p-value
+    assert f"Not compared between the methods (no scRNA-seq cells): {POPS[2]}" in page
+    assert "Patients (n=4)" not in page and "Patients (scRNA-seq) (n=4)" in page
+    assert "<b>1</b>labels moved" in page
+    assert "#ffee00" in page and "(your color)" in page
+    assert "data:image/png;base64,UE5H" in page               # b"PNG" put inside the page
+
+
+def test_summary_escapes_text_and_works_without_plot_or_notes():
+    result = small_result()
+    page = analysis.summary_html(result)
+    assert "&lt;can&#x27;t&gt;" in page and "<can't>" not in page   # text from the data can't break the page
+    assert "<img" not in page
+    result["notes"], result["seq_missing_populations"] = [], []
+    page = analysis.summary_html(result)
+    assert "No warnings." in page and "Not compared" not in page
