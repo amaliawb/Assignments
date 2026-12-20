@@ -19,7 +19,7 @@ Project for a Python course. The app was written with Claude Code (an AI coding 
 
 **How it had to work:**
 
-- Live in a new folder called `app`, and be able to **export figures** as images.
+- Live in a new folder called `app` (renamed `day08` in my GitHub repository), and be able to **export figures** as images.
 - Explain every **parameter**, and say which ones are thresholds.
 - Run first with **default settings**. Then show the settings next to the images, explain what changing them does, and allow the images to be **reloaded**.
 - Be **easy for beginners**, with an explanation at each step.
@@ -52,9 +52,18 @@ Project for a Python course. The app was written with Claude Code (an AI coding 
 18. The **Z-slice gap** between the dots of two genes in the same cell, next to the number of cells that have both. Two cells can lie on top of each other, and their dots would then look as if they were in one cell.
 19. A **full list of my requests** in this README, updated with every new request.
 
+*20 December 2026*
+
+20. A **copy of the app in my GitHub folder** on this computer. The microscope images were left out, because each one is larger than GitHub allows (100 MB).
+21. The name **`day08`** for that copy, like my other course folders.
+22. **Commit and push** the copy to my GitHub repository.
+23. An **updated README in `day08`**: this list, and the folder name `day08` instead of `app`.
+
 ---
 
 ## Part 2: The app
+
+**This is the copy in my GitHub repository.** The original folder is called `app`. The microscope images are not included, because each one is larger than GitHub allows (100 MB). Choose your own images in step 1.
 
 ### How to start it
 
@@ -63,9 +72,9 @@ Project for a Python course. The app was written with Claude Code (an AI coding 
 
 **On a new computer** (Windows, 64-bit), the same file does the setup by itself. The first start needs the internet and takes about 5 minutes. It downloads Python and the libraries into one folder, `%LOCALAPPDATA%\HCR_FISH_app_env` (about 450 MB), for this user only. No administrator rights are needed. To remove it, delete that folder. Later starts skip the setup.
 
-The computer must be able to open the `app` folder. You can also copy the whole `app` folder to another place and start it there.
+The computer must be able to open the `day08` folder. You can also copy the whole `day08` folder to another place and start it there.
 
-**Without the `.bat` file** (for example on a Mac, not tested), install Python 3.12, open a terminal in the `app` folder, and run:
+**Without the `.bat` file** (for example on a Mac, not tested), install Python 3.12, open a terminal in the `day08` folder, and run:
 
 ```
 pip install -r requirements.txt
@@ -80,7 +89,7 @@ python server.py
 4. Press **Run the analysis**. The first run on 4 GB of images takes about 3 to 4 minutes.
 5. **Scroll through the steps.** Read the notes marked "Check".
 6. **Change a setting** next to a picture in any step. A yellow bar at the bottom lists what you changed. Press **Reload all results** once: every picture, table and result is updated. (Steps that do not depend on the change keep their result, which saves time.)
-7. Press **Save all results**. The figures, an Excel file and the settings are saved in `app/results`, or in any folder you choose with **Browse** next to the button. Each time, the app makes a new folder with the date and time, so nothing is overwritten.
+7. Press **Save all results**. The figures, an Excel file and the settings are saved in `day08/results`, or in any folder you choose with **Browse** next to the button. Each time, the app makes a new folder with the date and time, so nothing is overwritten.
 
 The original image files are never changed, and nothing is sent to the internet.
 
