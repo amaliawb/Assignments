@@ -1,0 +1,38 @@
+{
+  "stitch_on": true,
+  "min_match": 0.4,
+  "z_mode": "auto",
+  "z_coverage": 90,
+  "z_first": 1,
+  "z_last": 21,
+  "z_method": "max",
+  "bar_on": true,
+  "bar_um": 0,
+  "nuc_sens": 1.0,
+  "min_nuc": 12,
+  "split_um": 2.5,
+  "cell_radius": 4,
+  "clump_um2": 200,
+  "sigma": 1.5,
+  "nc_dots": 0.2,
+  "noise_k": 12,
+  "af_on": true,
+  "af_radius": 1.5,
+  "edge_on": false,
+  "edge_max": 1,
+  "pair_on": false,
+  "pair_count": "show",
+  "pair_gene": "auto",
+  "pair_shift": 5,
+  "min_dots": 3,
+  "use_clumps": false,
+  "bright": 99.9,
+  "bg_sigma": 8,
+  "zoom_um": 70,
+  "thresholds": {
+    "slide2|KRT13": 4000.0
+  },
+  "min_dots_gene": {
+    "slide2|KRT13": 5.0
+  }
+}
