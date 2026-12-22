@@ -50,15 +50,6 @@ Project for a Python course. The app was written with Claude Code (an AI coding 
 16. An option to **choose the folder** for the saved results, by browsing the folders of the computer.
 17. **No test results in my results folder.** It may hold only what I saved myself.
 18. The **Z-slice gap** between the dots of two genes in the same cell, next to the number of cells that have both. Two cells can lie on top of each other, and their dots would then look as if they were in one cell.
-19. A **full list of my requests** in this README, updated with every new request.
-
-*20 December 2026*
-
-20. A **copy of the app in my GitHub folder** on this computer. The microscope images were left out, because each one is larger than GitHub allows (100 MB).
-21. The name **`day08`** for that copy, like my other course folders.
-22. **Commit and push** the copy to my GitHub repository.
-23. An **updated README in `day08`**: this list, and the folder name `day08` instead of `app`.
-
 ---
 
 ## Part 2: The app
